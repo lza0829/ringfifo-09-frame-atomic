@@ -44,6 +44,8 @@ export default function App() {
   const [drills, setDrills] = useState([])
   const [drillRows, setDrillRows] = useState([])
   const [exportText, setExportText] = useState('')
+  const [frames, setFrames] = useState([])
+  const [snaps, setSnaps] = useState([])
 
   const depthHint = useMemo(() => {
     const last = (wave?.节拍 || []).slice(-1)[0]
@@ -68,7 +70,12 @@ export default function App() {
           setLevel(await api('/api/level'))
           setWave(await api('/api/wave'))
         }
-        if (name === '波迹屏') setWave(await api('/api/wave'))
+        if (name === '波迹屏') {
+          const w = await api('/api/wave')
+          setWave(w)
+          setFrames(w.帧结论 || [])
+          setSnaps(w.快照 || [])
+        }
         if (name === '综合哨') {
           const r = await api('/api/limits')
           setLimits(r.门槛)
@@ -106,7 +113,9 @@ export default function App() {
         仿真通过: r.仿真?.通过,
         说明: r.仿真?.日志摘要,
       })
-      setWave({ 节拍: r.仿真?.节拍 || [], 摘要: r.仿真?.日志摘要, 通过: r.仿真?.通过 })
+      setWave({ 节拍: r.仿真?.节拍 || [], 帧结论: r.仿真?.帧结论, 快照: r.仿真?.快照, 摘要: r.仿真?.日志摘要, 通过: r.仿真?.通过 })
+      setFrames(r.仿真?.帧结论 || [])
+      setSnaps(r.仿真?.快照 || [])
       setLimits(r.门槛)
       setFlash(r.仿真?.通过 ? `仿真通过 · ${r.仿真?.耗时毫秒} ms` : `仿真未过 · ${r.仿真?.日志摘要}`)
       await refreshStatus()
@@ -187,7 +196,7 @@ export default function App() {
     水位牌: '满、空与当前水位。左侧水位柱按最近仿真末态抬升。',
     入队席: '写口激励看水位是否抬升；满时不得再涨。',
     出队席: '读口激励看水位是否回落；空时不得再降。',
-    波迹屏: '仿真节拍时间线。深色板只出表格字段，不堆原始数据块。',
+    波迹屏: '仿真节拍时间线。帧首/帧尾/帧忙/整进/拒收列与数据拍同拍对齐，红行拒收、绿行整进。',
     综合哨: '综合锁存检查与耗时门闩。任一门红整次未完成。',
     演阵表: '内置满空与水位演阵。跑完再回综合哨核对。',
     机况条: '服务计数与工具链就绪。确认仿真器、综合器都亮。',
@@ -302,6 +311,30 @@ export default function App() {
           {tab === '波迹屏' && (
             <>
               <p className="note">{wave?.摘要}</p>
+              <div className="frame-strip">
+                <div className="frame-card">
+                  <h3>帧结论（整进绿 / 拒收红）</h3>
+                  {!frames.length && <p className="note">尚无帧结论，先跑仿真。</p>}
+                  <div className="frame-tags">
+                    {frames.map((f, i) => (
+                      <span key={`f-${i}`} className={`frame-tag ${f.红绿色 === '绿' ? 'green' : 'red'}`}>
+                        档{f.深度档} · {f.结果} · 长{f.长度} · 拍{f.起拍}-{f.止拍} · 水位{f.水位前}→{f.水位后}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="frame-card">
+                  <h3>红绿快照锚点（拒收前后水位须一致）</h3>
+                  {!snaps.length && <p className="note">尚无快照锚点。</p>}
+                  <div className="frame-tags">
+                    {snaps.map((s, i) => (
+                      <span key={`s-${i}`} className={`snap-tag ${s.锚点.includes('红') ? 'red' : 'green'}`}>
+                        拍{s.节拍} · {s.锚点} · 水位{s.水位}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
               <div className="wave-board">
                 <table>
                   <thead>
@@ -310,6 +343,12 @@ export default function App() {
                       <th>深度档</th>
                       <th>写</th>
                       <th>写数据</th>
+                      <th>帧首</th>
+                      <th>帧尾</th>
+                      <th>帧长</th>
+                      <th>帧忙</th>
+                      <th>整进</th>
+                      <th>拒收</th>
                       <th>读</th>
                       <th>读数据</th>
                       <th>满</th>
@@ -318,12 +357,18 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(wave?.节拍 || []).slice(-60).map((r) => (
-                      <tr key={`${r.节拍}-${r.深度档}-${r.写数据}-${r.读数据}`}>
+                    {(wave?.节拍 || []).slice(-80).map((r) => (
+                      <tr key={`${r.节拍}-${r.深度档}-${r.写数据}-${r.读数据}`} className={r.帧拒收 === '是' ? 'row-drop' : r.帧整进 === '是' ? 'row-ok' : ''}>
                         <td>{r.节拍}</td>
                         <td>{r.深度档}</td>
                         <td>{r.写使能}</td>
                         <td>{r.写数据}</td>
+                        <td>{r.帧首}</td>
+                        <td>{r.帧尾}</td>
+                        <td>{r.帧长}</td>
+                        <td>{r.帧忙}</td>
+                        <td>{r.帧整进}</td>
+                        <td>{r.帧拒收}</td>
                         <td>{r.读使能}</td>
                         <td>{r.读数据}</td>
                         <td>{r.满}</td>
@@ -332,7 +377,7 @@ export default function App() {
                       </tr>
                     ))}
                     {!(wave?.节拍 || []).length && (
-                      <tr><td colSpan={9}>尚未跑仿真，或节拍为空。</td></tr>
+                      <tr><td colSpan={15}>尚未跑仿真，或节拍为空。</td></tr>
                     )}
                   </tbody>
                 </table>

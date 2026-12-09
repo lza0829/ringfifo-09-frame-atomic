@@ -48,6 +48,7 @@ def _gates(extra: dict[str, Any] | None = None) -> dict[str, Any]:
     sim_ms = float(sim.get("耗时毫秒") or 0)
     synth_ms = float(synth.get("耗时毫秒") or 0)
     latch = int(synth.get("锁存告警") or 0)
+    atomic = bool(sim.get("帧原子守恒"))
     return {
         "进程异常": {"通过": faults == 0, "实际": faults, "上限": 0, "说明": "仿真/综合不得异常退出"},
         "仿真对拍": {
@@ -55,6 +56,12 @@ def _gates(extra: dict[str, Any] | None = None) -> dict[str, Any]:
             "实际": fail_n,
             "上限": 0,
             "说明": "波形节拍与期望水位须一致",
+        },
+        "帧原子": {
+            "通过": bool(sim.get("通过")) and atomic,
+            "实际": 0 if atomic else 1,
+            "上限": 0,
+            "说明": "整帧整段落队或整帧拒收；拒收前后水位一致、无半截入队",
         },
         "锁存告警": {
             "通过": latch == 0 and bool(synth.get("通过")),
@@ -174,14 +181,35 @@ def export_summary():
     gates = _gates({})
     sim = ws._last_sim or {}
     synth = ws._last_synth or {}
+    frames = sim.get("帧结论") or []
+    snaps = sim.get("快照") or []
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
     lines = [
         "环队 · 队况摘要",
-        f"时间：{time.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"时间：{stamp}",
         f"仿真：{'通过' if sim.get('通过') else '未过'} · 失败 {sim.get('失败条数')}",
         f"末态水位：{sim.get('末态水位')} · 满：{sim.get('末态满')} · 空：{sim.get('末态空')}",
+        f"帧原子：整进 {sim.get('整进帧数', 0)} 帧 · 拒收 {sim.get('拒收帧数', 0)} 帧（结论取自波迹解析，非手写）",
         f"综合：{'通过' if synth.get('通过') else '未过'} · 锁存告警 {synth.get('锁存告警')}",
-        "门闩：",
+        "帧结论：",
     ]
+    for f in frames:
+        lines.append(
+            f"- 深度档{f['深度档']} · {f['结果']}（{f['红绿色']}态）· 长{f['长度']} · "
+            f"拍 {f['起拍']}-{f['止拍']} · 水位 {f['水位前']}→{f['水位后']} · "
+            f"{'守恒' if f['水位守恒'] else '守恒破'}"
+        )
+    lines.append("红绿快照锚点（时间戳可分，拒收前后水位须一致）：")
+    for s in snaps:
+        lines.append(
+            f"- 拍{s['节拍']} · {s['锚点']} · 水位{s['水位']} · 满{s['满']} · 空{s['空']} · 几乎满{s['几乎满']}"
+        )
+    evidence = sim.get("证据导出") or {}
+    if evidence:
+        lines.append("证据导出文件（时间戳可分）：")
+        for k, v in evidence.items():
+            lines.append(f"- {k}：{v}")
+    lines.append("门闩：")
     for name, g in gates.items():
         lines.append(f"- {name}：{'过' if g['通过'] else '未过'} · {g['说明']}")
     lines.append("实例：")
@@ -190,7 +218,11 @@ def export_summary():
     text = "\n".join(lines)
     return {
         "标题": "队况摘要",
+        "时间戳": stamp,
         "正文": text,
         "行": [{"内容": ln} for ln in lines],
+        "帧结论": frames,
+        "快照": snaps,
+        "证据导出": evidence,
         "整包通过": all(g["通过"] for g in gates.values()),
     }

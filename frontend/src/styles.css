@@ -316,6 +316,50 @@ body {
   font-weight: 500;
 }
 
+.wave-board tr.row-drop td { background: rgba(161, 58, 58, 0.32); }
+.wave-board tr.row-ok td { background: rgba(47, 107, 79, 0.30); }
+
+.frame-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.frame-card {
+  border: 1px solid #b7ad9f;
+  background: rgba(255, 252, 247, 0.7);
+  padding: 0.7rem 0.8rem;
+}
+
+.frame-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+}
+
+.frame-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-height: 9rem;
+  overflow: auto;
+}
+
+.frame-tag,
+.snap-tag {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+  padding: 0.16rem 0.45rem;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.frame-tag.green,
+.snap-tag.green { color: var(--ok); background: rgba(47, 107, 79, 0.10); }
+.frame-tag.red,
+.snap-tag.red { color: var(--bad); background: rgba(161, 58, 58, 0.10); }
+
 .plain-table {
   width: 100%;
   border-collapse: collapse;

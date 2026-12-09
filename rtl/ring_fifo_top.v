@@ -1,10 +1,17 @@
 // 多深度实例封装，方便队册廊与演阵切换
+// 帧首尾/帧长接口随写口直通各深度实例，帧收发结果按当前深度档回选
 module ring_fifo_top (
     input  wire       clk,
     input  wire       rst_n,
     input  wire [1:0] depth_sel, // 0:8  1:16  2:32
     input  wire       wr_en,
     input  wire [7:0] wr_data,
+    input  wire       frame_start,
+    input  wire       frame_end,
+    input  wire [5:0] frame_len,
+    output wire       frame_busy,
+    output wire       frame_ok,
+    output wire       frame_drop,
     output wire       full,
     output wire       almost_full,
     input  wire       rd_en,
@@ -20,10 +27,17 @@ module ring_fifo_top (
     wire [4:0] lvl16;
     wire [5:0] lvl32;
     wire [7:0] rd8, rd16, rd32;
+    wire busy8, ok8, drop8;
+    wire busy16, ok16, drop16;
+    wire busy32, ok32, drop32;
+    // 顶层统一净化帧长：高位截零，避免窄端口悬空位在仿真中传 Z 毒化预判
+    wire [5:0] frame_len_clean = frame_len & 6'h3F;
 
     ring_fifo #(.DEPTH(8),  .WIDTH(8), .ALMOST_FULL(6),  .ALMOST_EMPTY(2)) u8 (
         .clk(clk), .rst_n(rst_n),
         .wr_en(wr_en && depth_sel==2'd0), .wr_data(wr_data),
+        .frame_start(frame_start), .frame_end(frame_end), .frame_len(frame_len_clean[3:0]),
+        .frame_busy(busy8), .frame_ok(ok8), .frame_drop(drop8),
         .full(full8), .almost_full(af8),
         .rd_en(rd_en && depth_sel==2'd0), .rd_data(rd8),
         .empty(empty8), .almost_empty(ae8), .level(lvl8)
@@ -31,6 +45,8 @@ module ring_fifo_top (
     ring_fifo #(.DEPTH(16), .WIDTH(8), .ALMOST_FULL(12), .ALMOST_EMPTY(3)) u16 (
         .clk(clk), .rst_n(rst_n),
         .wr_en(wr_en && depth_sel==2'd1), .wr_data(wr_data),
+        .frame_start(frame_start), .frame_end(frame_end), .frame_len(frame_len_clean[4:0]),
+        .frame_busy(busy16), .frame_ok(ok16), .frame_drop(drop16),
         .full(full16), .almost_full(af16),
         .rd_en(rd_en && depth_sel==2'd1), .rd_data(rd16),
         .empty(empty16), .almost_empty(ae16), .level(lvl16)
@@ -38,6 +54,8 @@ module ring_fifo_top (
     ring_fifo #(.DEPTH(32), .WIDTH(8), .ALMOST_FULL(24), .ALMOST_EMPTY(4)) u32 (
         .clk(clk), .rst_n(rst_n),
         .wr_en(wr_en && depth_sel==2'd2), .wr_data(wr_data),
+        .frame_start(frame_start), .frame_end(frame_end), .frame_len(frame_len_clean),
+        .frame_busy(busy32), .frame_ok(ok32), .frame_drop(drop32),
         .full(full32), .almost_full(af32),
         .rd_en(rd_en && depth_sel==2'd2), .rd_data(rd32),
         .empty(empty32), .almost_empty(ae32), .level(lvl32)
@@ -49,4 +67,8 @@ module ring_fifo_top (
     assign almost_empty = (depth_sel==2'd0) ? ae8 : (depth_sel==2'd1) ? ae16 : ae32;
     assign rd_data = (depth_sel==2'd0) ? rd8 : (depth_sel==2'd1) ? rd16 : rd32;
     assign level = (depth_sel==2'd0) ? {2'b0, lvl8} : (depth_sel==2'd1) ? {1'b0, lvl16} : lvl32;
+
+    assign frame_busy = (depth_sel==2'd0) ? busy8 : (depth_sel==2'd1) ? busy16 : busy32;
+    assign frame_ok   = (depth_sel==2'd0) ? ok8   : (depth_sel==2'd1) ? ok16   : ok32;
+    assign frame_drop = (depth_sel==2'd0) ? drop8 : (depth_sel==2'd1) ? drop16 : drop32;
 endmodule
